@@ -84,7 +84,7 @@ class HomeFragment : Fragment() {
             scrollHome.smoothScrollTo(0, tvCoursesHeader.top)
         }
         view.findViewById<View>(R.id.cardHelp).setOnClickListener {
-            comingSoon("Help Request")
+            (activity as? MainActivity)?.showHelpRequests()
         }
         view.findViewById<View>(R.id.cardMessages).setOnClickListener {
             comingSoon("Messages")

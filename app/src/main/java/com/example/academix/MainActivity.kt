@@ -117,6 +117,27 @@ class MainActivity : AppCompatActivity() {
             .commit()
     }
 
+    fun showHelpRequests() {
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.fragmentContainer, HelpRequestFragment())
+            .addToBackStack(null)
+            .commit()
+    }
+
+    fun showNewHelpRequest() {
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.fragmentContainer, NewHelpRequestFragment())
+            .addToBackStack(null)
+            .commit()
+    }
+
+    fun showTicketDetail(ticket: HelpRequest) {
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.fragmentContainer, TicketDetailFragment.newInstance(ticket))
+            .addToBackStack(null)
+            .commit()
+    }
+
     private fun replaceFragment(fragment: Fragment) {
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragmentContainer, fragment)
