@@ -65,6 +65,28 @@ class MainActivity : AppCompatActivity() {
             .commit()
     }
 
+    fun showMessages() {
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.fragmentContainer, MessagesFragment())
+            .addToBackStack(null)
+            .commit()
+    }
+
+    fun showChat(
+        title: String,
+        sectionId: String,
+        isSectionChat: Boolean,
+        conversationId: String = ""
+    ) {
+        supportFragmentManager.beginTransaction()
+            .replace(
+                R.id.fragmentContainer,
+                ChatFragment.newInstance(title, sectionId, isSectionChat, conversationId)
+            )
+            .addToBackStack(null)
+            .commit()
+    }
+
     fun showTeacherNotices(teacherUid: String, teacherName: String) {
         supportFragmentManager.beginTransaction()
             .replace(

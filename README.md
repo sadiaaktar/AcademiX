@@ -66,11 +66,15 @@ The project aims to:
 - Class routine screen with selectable days.
 - Course cards and routine cards.
 
+**6. Messaging**
+- Section group chat and one-to-one messages for approved members.
+- Messages are stored in Firestore and displayed with real-time listeners.
+- The app checks membership documents before opening a section chat or starting a direct chat.
+
 ### Features Planned for Further Development
 
 - Role-based access for students, teachers, and TAs.
 - Academic group and course management.
-- Real-time direct messaging and group communication.
 - Firebase-backed notice publishing and viewing.
 - Assignment creation, file upload, and submission management.
 - Academic help requests and ticket status tracking.
@@ -78,6 +82,150 @@ The project aims to:
 - Improved security rules, testing, and final application polishing.
 
 *Note: Some screens are currently at the UI or navigation stage. The planned features will be implemented and tested as development continues.*
+
+### Messaging setup in Firebase
+
+Messaging uses these Firestore paths:
+
+```text
+sections/{sectionId}/members/{userId}
+sections/{sectionId}/messages/{messageId}
+conversations/{conversationId}
+conversations/{conversationId}/messages/{messageId}
+```
+
+`sectionId` is generated from the user's department, intake, and section by trimming and lowercasing each value, replacing runs of non-alphanumeric characters with `-`, then joining the values with `-`. For example, CSE / 45 / 2 becomes `cse-45-2`.
+
+Before a user can message, an authorized administrator must create their membership document at `sections/{sectionId}/members/{userId}`. Use the user's Firebase Authentication UID as `{userId}`. At minimum, add:
+
+```json
+{
+  "fullName": "Member name",
+  "role": "Student"
+}
+```
+
+Create one membership document for each approved student, teacher, or TA. The app does not create membership records; the section and role entered by a user during registration are not proof of membership. For a small coursework project, an administrator can create these documents in the Firebase Console. For a larger deployment, use a trusted admin tool or Cloud Function.
+
+Message documents store the sender's Authentication UID rather than a user-supplied display name. The chat screen resolves names from the administrator-maintained member documents.
+
+#### Firestore security rules for messaging
+
+Merge the following match blocks into the existing `service cloud.firestore { ... }` rules in Firebase Console under **Firestore Database → Rules**. Do not replace existing rules with only these blocks: that could disable access to the app's existing user, notice, assignment, and submission data. Keep any existing rules for those collections and ensure there is no broader overlapping rule that grants untrusted users access to the messaging paths.
+
+```text
+function signedIn() {
+  return request.auth != null;
+}
+
+function isSectionMember(sectionId, userId) {
+  return exists(
+    /databases/$(database)/documents/sections/$(sectionId)/members/$(userId)
+  );
+}
+
+function canAccessConversation(conversationId) {
+  let chat = get(
+    /databases/$(database)/documents/conversations/$(conversationId)
+  );
+  return signedIn()
+    && chat.data.participantIds is list
+    && request.auth.uid in chat.data.participantIds
+    && isSectionMember(chat.data.sectionId, request.auth.uid);
+}
+
+function validConversationUpdate() {
+  let changed = request.resource.data.diff(resource.data).affectedKeys();
+  return changed.hasOnly(['lastMessage', 'lastMessageAt'])
+    && (!changed.hasAny(['lastMessage', 'lastMessageAt'])
+      || (
+        request.resource.data.lastMessage is string
+        && request.resource.data.lastMessage.size() > 0
+        && request.resource.data.lastMessage.size() <= 2000
+        && request.resource.data.lastMessageAt == request.time
+      ));
+}
+
+match /sections/{sectionId}/members/{userId} {
+  allow get, list: if signedIn()
+    && isSectionMember(sectionId, request.auth.uid);
+  allow create, update, delete: if false;
+}
+
+match /sections/{sectionId}/messages/{messageId} {
+  allow get, list: if signedIn()
+    && isSectionMember(sectionId, request.auth.uid);
+  allow create: if signedIn()
+    && isSectionMember(sectionId, request.auth.uid)
+    && request.resource.data.keys().hasAll(
+      ['senderId', 'text', 'sentAt']
+    )
+    && request.resource.data.keys().hasOnly(
+      ['senderId', 'text', 'sentAt']
+    )
+    && request.resource.data.senderId == request.auth.uid
+    && request.resource.data.text is string
+    && request.resource.data.text.size() > 0
+    && request.resource.data.text.size() <= 2000
+    && request.resource.data.sentAt == request.time;
+  allow update, delete: if false;
+}
+
+match /conversations/{conversationId} {
+  allow get, list: if canAccessConversation(conversationId);
+
+  allow create: if signedIn()
+    && request.resource.data.keys().hasAll(
+      ['type', 'sectionId', 'participantIds']
+    )
+    && request.resource.data.keys().hasOnly(
+      ['type', 'sectionId', 'participantIds']
+    )
+    && request.resource.data.type == 'direct'
+    && request.resource.data.sectionId is string
+    && request.resource.data.participantIds is list
+    && request.resource.data.participantIds.size() == 2
+    && request.auth.uid in request.resource.data.participantIds
+    && request.resource.data.participantIds[0]
+      != request.resource.data.participantIds[1]
+    && isSectionMember(
+      request.resource.data.sectionId,
+      request.resource.data.participantIds[0]
+    )
+    && isSectionMember(
+      request.resource.data.sectionId,
+      request.resource.data.participantIds[1]
+    );
+
+  allow update: if canAccessConversation(conversationId)
+    && request.resource.data.participantIds == resource.data.participantIds
+    && request.resource.data.sectionId == resource.data.sectionId
+    && request.resource.data.type == 'direct'
+    && validConversationUpdate();
+  allow delete: if false;
+
+  match /messages/{messageId} {
+    allow get, list: if canAccessConversation(conversationId);
+    allow create: if canAccessConversation(conversationId)
+      && request.resource.data.keys().hasAll(
+        ['senderId', 'text', 'sentAt']
+      )
+      && request.resource.data.keys().hasOnly(
+        ['senderId', 'text', 'sentAt']
+      )
+      && request.resource.data.senderId == request.auth.uid
+      && request.resource.data.text is string
+      && request.resource.data.text.size() > 0
+      && request.resource.data.text.size() <= 2000
+      && request.resource.data.sentAt == request.time;
+    allow update, delete: if false;
+  }
+}
+```
+
+These rules intentionally prevent the Android app from changing membership. Firestore Console/admin operations bypass client rules, so an administrator can maintain the roster. Test the rules with two approved test users and a third non-member: approved users should read/send in their section and in direct chats with another member; the non-member should be denied. Rules for existing app collections must remain in place.
+
+The direct-message list query filters by both participant and section. Firestore may prompt you to create the required composite index; if it does, use the index-creation link shown in the Firebase error.
 
 ## Technology Stack
 

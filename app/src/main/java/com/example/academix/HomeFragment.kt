@@ -87,7 +87,7 @@ class HomeFragment : Fragment() {
             (activity as? MainActivity)?.showHelpRequests()
         }
         view.findViewById<View>(R.id.cardMessages).setOnClickListener {
-            comingSoon("Messages")
+            (activity as? MainActivity)?.showMessages()
         }
     }
 

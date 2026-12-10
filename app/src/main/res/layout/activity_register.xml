@@ -246,7 +246,7 @@
                         app:boxCornerRadiusBottomEnd="12dp"
                         app:startIconDrawable="@drawable/ic_grid">
 
-                        <com.google.android.material.textfield.TextInputEditText
+                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
                             android:id="@+id/etSection"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
