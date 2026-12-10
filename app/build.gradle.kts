@@ -5,6 +5,9 @@ plugins {
 
 android {
     namespace = "com.example.academix"
+    buildFeatures {
+        buildConfig = true
+    }
     compileSdk {
         version = release(37) {
             minorApiLevel = 1

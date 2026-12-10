@@ -67,9 +67,8 @@ class LoginActivity : AppCompatActivity() {
             return
         }
 
-        if (!isValidUniversityEmail(email)) {
-            etEmail.error =
-                "Enter a valid university email"
+        if (!isValidLoginEmail(email)) {
+            etEmail.error = emailValidationMessage()
             etEmail.requestFocus()
             return
         }
@@ -161,6 +160,7 @@ class LoginActivity : AppCompatActivity() {
         val role = preferences.getString("role", "Student") ?: "Student"
         val courses = preferences.getStringSet("courses", emptySet())
             ?.toList() ?: emptyList()
+        val sectionId = SectionChatIds.fromProfile(department, intake, section)
 
         // Clear temporary registration data right after reading it, so a
         // failed login can never leak one account's data into another login.
@@ -184,7 +184,25 @@ class LoginActivity : AppCompatActivity() {
             .document(userId)
             .set(userData)
             .addOnSuccessListener {
-                openMainActivity()
+                if (!BuildConfig.DEBUG || sectionId == null) {
+                    openMainActivity()
+                    return@addOnSuccessListener
+                }
+
+                firestore.collection("sections").document(sectionId)
+                    .collection("members").document(userId)
+                    .set(mapOf("fullName" to fullName, "role" to role))
+                    .addOnSuccessListener {
+                        openMainActivity()
+                    }
+                    .addOnFailureListener { exception ->
+                        Toast.makeText(
+                            this,
+                            "Profile saved, but test chat enrollment failed: ${exception.message}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        openMainActivity(showSuccessToast = false)
+                    }
             }
             .addOnFailureListener { exception ->
 
@@ -198,9 +216,11 @@ class LoginActivity : AppCompatActivity() {
             }
     }
 
-    private fun openMainActivity() {
+    private fun openMainActivity(showSuccessToast: Boolean = true) {
         btnLogin.isEnabled = true
-        Toast.makeText(this, "Login successful", Toast.LENGTH_SHORT).show()
+        if (showSuccessToast) {
+            Toast.makeText(this, "Login successful", Toast.LENGTH_SHORT).show()
+        }
         val intent = Intent(this, MainActivity::class.java)
         startActivity(intent)
         finish()
@@ -216,9 +236,8 @@ class LoginActivity : AppCompatActivity() {
             return
         }
 
-        if (!isValidUniversityEmail(email)) {
-            etEmail.error =
-                "Enter a valid university email"
+        if (!isValidLoginEmail(email)) {
+            etEmail.error = emailValidationMessage()
             etEmail.requestFocus()
             return
         }
@@ -245,6 +264,10 @@ class LoginActivity : AppCompatActivity() {
             }
     }
 
-    private fun isValidUniversityEmail(email: String): Boolean =
-        EmailValidator.isValidUniversityEmail(email)
+    private fun isValidLoginEmail(email: String): Boolean =
+        EmailValidator.isValidEmailAddress(email)
+            && EmailValidator.isValidUniversityEmail(email)
+
+    private fun emailValidationMessage(): String =
+        "Enter a valid university email"
 }

@@ -343,6 +343,8 @@ class RegisterActivity : AppCompatActivity() {
     }
 
     private fun isValidEmailForRole(email: String, role: String): Boolean {
+        if (!EmailValidator.isValidEmailAddress(email)) return false
+
         return when (role) {
             "Teacher" -> EmailValidator.isTeacher(email)
             else -> EmailValidator.isStudentOrTA(email)

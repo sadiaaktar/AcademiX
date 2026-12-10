@@ -44,7 +44,7 @@ The project aims to:
 
 **2. User Login**
 - Login using email and password.
-- Student email format validation.
+- University email validation in release builds; debug builds accept any valid email address for testing.
 - Email verification check.
 - Password reset email support.
 - Firestore profile creation during the login flow.
@@ -96,7 +96,7 @@ conversations/{conversationId}/messages/{messageId}
 
 `sectionId` is generated from the user's department, intake, and section by trimming and lowercasing each value, replacing runs of non-alphanumeric characters with `-`, then joining the values with `-`. For example, CSE / 45 / 2 becomes `cse-45-2`.
 
-Before a user can message, an authorized administrator must create their membership document at `sections/{sectionId}/members/{userId}`. Use the user's Firebase Authentication UID as `{userId}`. At minimum, add:
+Membership documents live at `sections/{sectionId}/members/{userId}`. Use the user's Firebase Authentication UID as `{userId}`. Each document contains:
 
 ```json
 {
@@ -105,9 +105,9 @@ Before a user can message, an authorized administrator must create their members
 }
 ```
 
-Create one membership document for each approved student, teacher, or TA. The app does not create membership records; the section and role entered by a user during registration are not proof of membership. For a small coursework project, an administrator can create these documents in the Firebase Console. For a larger deployment, use a trusted admin tool or Cloud Function.
+In debug builds, the app automatically creates a user's membership in the section from their profile, both after first login and when opening Messages. This is for testing only: registration fields are user-provided and do not prove that the person belongs to that section. Release builds do not self-enroll. For real users, an administrator or trusted backend must approve membership.
 
-Message documents store the sender's Authentication UID rather than a user-supplied display name. The chat screen resolves names from the administrator-maintained member documents.
+Message documents store the sender's Authentication UID rather than a user-supplied display name. The chat screen resolves names from section member documents.
 
 #### Firestore security rules for messaging
 
@@ -226,6 +226,31 @@ match /conversations/{conversationId} {
 These rules intentionally prevent the Android app from changing membership. Firestore Console/admin operations bypass client rules, so an administrator can maintain the roster. Test the rules with two approved test users and a third non-member: approved users should read/send in their section and in direct chats with another member; the non-member should be denied. Rules for existing app collections must remain in place.
 
 The direct-message list query filters by both participant and section. Firestore may prompt you to create the required composite index; if it does, use the index-creation link shown in the Firebase error.
+
+#### Temporary debug self-enrollment (test Firebase project only)
+
+The production membership rule above denies client writes. To let debug builds create test memberships automatically, replace only the `/sections/{sectionId}/members/{userId}` match block in a separate test project's Rules with:
+
+```text
+match /sections/{sectionId}/members/{userId} {
+  allow get: if signedIn()
+    && (userId == request.auth.uid
+      || isSectionMember(sectionId, request.auth.uid));
+  allow list: if signedIn()
+    && isSectionMember(sectionId, request.auth.uid);
+  allow create, update: if signedIn()
+    && userId == request.auth.uid
+    && request.resource.data.keys().hasAll(['fullName', 'role'])
+    && request.resource.data.keys().hasOnly(['fullName', 'role'])
+    && request.resource.data.fullName is string
+    && request.resource.data.fullName.size() > 0
+    && request.resource.data.fullName.size() <= 150
+    && request.resource.data.role in ['Student', 'Teacher', 'TA'];
+  allow delete: if false;
+}
+```
+
+This permits a signed-in user to self-join any section, so it must never be published to a production Firebase project. Firestore Rules cannot tell whether a request came from a debug APK; use a separate Firebase project for this test rule.
 
 ## Technology Stack
 
