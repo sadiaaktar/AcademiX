@@ -215,6 +215,13 @@ class MainActivity : AppCompatActivity() {
             .commit()
     }
 
+    fun showNotifications() {
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.fragmentContainer, NotificationsFragment())
+            .addToBackStack(null)
+            .commit()
+    }
+
     private fun replaceFragment(fragment: Fragment) {
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragmentContainer, fragment)

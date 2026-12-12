@@ -469,6 +469,7 @@ class ChatFragment : Fragment() {
                     .addOnSuccessListener {
                         etMessage.text?.clear()
                         clearPendingImage()
+                        notifyChatMessage(text, imageBase64)
                     }
                     .addOnFailureListener { e ->
                         Toast.makeText(
@@ -564,6 +565,32 @@ class ChatFragment : Fragment() {
     private fun formatTime(millis: Long): String {
         if (millis <= 0L) return ""
         return SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(millis))
+    }
+
+    private fun notifyChatMessage(text: String, imageBase64: String) {
+        val body = when {
+            imageBase64.isNotEmpty() && text.isNotEmpty() -> "$text 📷"
+            imageBase64.isNotEmpty() -> "📷 Photo"
+            else -> text
+        }
+        if (isSectionChat) {
+            val sectionName = sectionTitle.ifBlank { "Section group" }
+            NotificationCenter.notifySectionChat(
+                sectionId,
+                sectionName,
+                "$currentName: $body",
+                conversationId,
+                currentUid
+            )
+        } else {
+            NotificationCenter.notifyUser(
+                peerUid,
+                AppNotification.TYPE_CHAT,
+                currentName.ifBlank { "Student" },
+                body,
+                conversationId
+            )
+        }
     }
 
     override fun onDestroyView() {

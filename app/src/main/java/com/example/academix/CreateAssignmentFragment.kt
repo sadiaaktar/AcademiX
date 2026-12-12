@@ -354,29 +354,48 @@ class CreateAssignmentFragment : Fragment() {
 
         val successMessage = if (isEditing) "Assignment updated" else "Assignment created"
 
-        val writeTask = if (isEditing) {
+        if (isEditing) {
             db.collection("assignments").document(editingAssignmentId!!).update(writeMap)
+                .addOnSuccessListener {
+                    btnCreate.isEnabled = true
+                    Toast.makeText(requireContext(), successMessage, Toast.LENGTH_SHORT).show()
+                    (activity as? MainActivity)?.selectTab(R.id.nav_assignment)
+                }
+                .addOnFailureListener { e ->
+                    btnCreate.isEnabled = true
+                    Toast.makeText(
+                        requireContext(),
+                        "Failed: ${e.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
         } else {
             writeMap["postedByUid"] = uid
             writeMap["postedByName"] = posterName.ifBlank { "Teacher" }
             writeMap["createdAtMillis"] = System.currentTimeMillis()
             db.collection("assignments").add(writeMap)
+                .addOnSuccessListener { docRef ->
+                    btnCreate.isEnabled = true
+                    Toast.makeText(requireContext(), successMessage, Toast.LENGTH_SHORT).show()
+                    NotificationCenter.notifyStudents(
+                        selectedSection,
+                        AppNotification.TYPE_ASSIGNMENT,
+                        "New assignment",
+                        title,
+                        docRef.id,
+                        uid
+                    )
+                    (activity as? MainActivity)?.selectTab(R.id.nav_assignment)
+                }
+                .addOnFailureListener { e ->
+                    btnCreate.isEnabled = true
+                    Toast.makeText(
+                        requireContext(),
+                        "Failed: ${e.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
         }
-
-        writeTask
-            .addOnSuccessListener {
-                btnCreate.isEnabled = true
-                Toast.makeText(requireContext(), successMessage, Toast.LENGTH_SHORT).show()
-                (activity as? MainActivity)?.selectTab(R.id.nav_assignment)
-            }
-            .addOnFailureListener { e ->
-                btnCreate.isEnabled = true
-                Toast.makeText(
-                    requireContext(),
-                    "Failed: ${e.message}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
     }
 
     private fun dp(value: Int): Int =

@@ -30,8 +30,11 @@ class HomeFragment : Fragment() {
     private lateinit var todayClassesContainer: LinearLayout
     private lateinit var tvTodayEmpty: TextView
     private lateinit var tvTodayLabel: TextView
+    private lateinit var badgeNotification: TextView
+    private lateinit var cardMessages: View
 
     private var profileListener: ListenerRegistration? = null
+    private var notificationListener: ListenerRegistration? = null
     private var currentRole: String = "Student"
 
     override fun onCreateView(
@@ -56,16 +59,15 @@ class HomeFragment : Fragment() {
         tvTodayEmpty = view.findViewById(R.id.tvTodayEmpty)
         tvTodayLabel = view.findViewById(R.id.tvTodayLabel)
 
+        badgeNotification = view.findViewById(R.id.badgeNotification)
+
         view.findViewById<View>(R.id.ivNotification).setOnClickListener {
-            Toast.makeText(
-                requireContext(),
-                "No new notifications",
-                Toast.LENGTH_SHORT
-            ).show()
+            (activity as? MainActivity)?.showNotifications()
         }
 
         setupQuickActions(view)
         loadUser()
+        setupNotificationBadge()
 
         return view
     }
@@ -86,7 +88,8 @@ class HomeFragment : Fragment() {
         view.findViewById<View>(R.id.cardHelp).setOnClickListener {
             (activity as? MainActivity)?.showHelpRequests()
         }
-        view.findViewById<View>(R.id.cardMessages).setOnClickListener {
+        cardMessages = view.findViewById(R.id.cardMessages)
+        cardMessages.setOnClickListener {
             (activity as? MainActivity)?.showMessages()
         }
     }
@@ -123,10 +126,16 @@ class HomeFragment : Fragment() {
         tvName.text = name
         tvAvatar.text = firstName.firstOrNull()?.toString()?.uppercase() ?: "S"
 
-        val parts = mutableListOf(department)
-        if (intake.isNotBlank()) parts.add("Intake $intake")
-        if (section.isNotBlank()) parts.add("Section $section")
-        tvSubtitle.text = parts.joinToString(" · ")
+        if (currentRole == "Teacher") {
+            tvSubtitle.text = "Teacher"
+            cardMessages.visibility = View.GONE
+        } else {
+            val parts = mutableListOf(department)
+            if (intake.isNotBlank()) parts.add("Intake $intake")
+            if (section.isNotBlank()) parts.add("Section $section")
+            tvSubtitle.text = parts.joinToString(" · ")
+            cardMessages.visibility = View.VISIBLE
+        }
     }
 
     private fun updateCourses(doc: DocumentSnapshot) {
@@ -193,9 +202,27 @@ class HomeFragment : Fragment() {
         }
     }
 
+    private fun setupNotificationBadge() {
+        val uid = auth.currentUser?.uid ?: return
+        notificationListener = db.collection("notifications")
+            .whereEqualTo("recipientUid", uid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                val unread = snapshot.documents.count { it.getBoolean("read") != true }
+                if (unread > 0) {
+                    badgeNotification.visibility = View.VISIBLE
+                    badgeNotification.text = if (unread > 99) "99+" else unread.toString()
+                } else {
+                    badgeNotification.visibility = View.GONE
+                }
+            }
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
         profileListener?.remove()
         profileListener = null
+        notificationListener?.remove()
+        notificationListener = null
     }
 }

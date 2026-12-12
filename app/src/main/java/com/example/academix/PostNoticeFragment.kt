@@ -410,26 +410,45 @@ class PostNoticeFragment : Fragment() {
         val isEditing = editingNoticeId != null
         val successMessage = if (isEditing) "Notice updated" else "Notice posted"
 
-        val writeTask = if (isEditing) {
+        if (isEditing) {
             db.collection("notices").document(editingNoticeId!!).set(notice)
+                .addOnSuccessListener {
+                    btnPost.isEnabled = true
+                    Toast.makeText(requireContext(), successMessage, Toast.LENGTH_SHORT).show()
+                    (activity as? MainActivity)?.selectTab(R.id.nav_notice)
+                }
+                .addOnFailureListener { e ->
+                    btnPost.isEnabled = true
+                    Toast.makeText(
+                        requireContext(),
+                        "Failed: ${e.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
         } else {
             db.collection("notices").add(notice)
+                .addOnSuccessListener { docRef ->
+                    btnPost.isEnabled = true
+                    Toast.makeText(requireContext(), successMessage, Toast.LENGTH_SHORT).show()
+                    NotificationCenter.notifyStudents(
+                        selectedSection,
+                        AppNotification.TYPE_NOTICE,
+                        "New notice",
+                        title,
+                        docRef.id,
+                        uid
+                    )
+                    (activity as? MainActivity)?.selectTab(R.id.nav_notice)
+                }
+                .addOnFailureListener { e ->
+                    btnPost.isEnabled = true
+                    Toast.makeText(
+                        requireContext(),
+                        "Failed: ${e.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
         }
-
-        writeTask
-            .addOnSuccessListener {
-                btnPost.isEnabled = true
-                Toast.makeText(requireContext(), successMessage, Toast.LENGTH_SHORT).show()
-                (activity as? MainActivity)?.selectTab(R.id.nav_notice)
-            }
-            .addOnFailureListener { e ->
-                btnPost.isEnabled = true
-                Toast.makeText(
-                    requireContext(),
-                    "Failed: ${e.message}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
     }
 
     private fun dp(value: Int): Int =

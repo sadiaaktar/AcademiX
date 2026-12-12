@@ -159,6 +159,7 @@ class LoginActivity : AppCompatActivity() {
         val section = preferences.getString("section", "") ?: ""
         val shift = preferences.getString("shift", "") ?: ""
         val role = preferences.getString("role", "Student") ?: "Student"
+        val teacherCode = preferences.getString("teacherCode", "") ?: ""
         val courses = preferences.getStringSet("courses", emptySet())
             ?.toList() ?: emptyList()
 
@@ -176,6 +177,9 @@ class LoginActivity : AppCompatActivity() {
             "shift" to shift,
             "role" to role,
             "courses" to courses,
+            "teacherCode" to teacherCode.ifBlank {
+                if (email == "sadia77aktar@gmail.com") "SAD" else ""
+            },
             "emailVerified" to true,
             "createdAt" to FieldValue.serverTimestamp()
         )

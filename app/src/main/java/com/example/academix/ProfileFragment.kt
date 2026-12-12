@@ -25,6 +25,8 @@ class ProfileFragment : Fragment() {
     private lateinit var tvIntake: TextView
     private lateinit var tvSection: TextView
     private lateinit var tvShift: TextView
+    private lateinit var tvTeacherCode: TextView
+    private lateinit var rowTeacherCode: LinearLayout
     private lateinit var rowStudentId: LinearLayout
     private lateinit var rowIntake: LinearLayout
     private lateinit var rowSection: LinearLayout
@@ -54,6 +56,8 @@ class ProfileFragment : Fragment() {
         rowIntake = view.findViewById(R.id.rowIntake)
         rowSection = view.findViewById(R.id.rowSection)
         rowShift = view.findViewById(R.id.rowShift)
+        tvTeacherCode = view.findViewById(R.id.tvTeacherCode)
+        rowTeacherCode = view.findViewById(R.id.rowTeacherCode)
         tvBack = view.findViewById(R.id.tvBack)
         btnLogout = view.findViewById(R.id.btnLogout)
 
@@ -91,6 +95,7 @@ class ProfileFragment : Fragment() {
                 val section = doc.getString("section") ?: "-"
                 val shift = doc.getString("shift") ?: "-"
                 val role = doc.getString("role") ?: "Student"
+                val teacherCode = doc.getString("teacherCode") ?: ""
 
                 tvName.text = name
                 tvEmail.text = email
@@ -107,11 +112,14 @@ class ProfileFragment : Fragment() {
                     rowIntake.visibility = View.GONE
                     rowSection.visibility = View.GONE
                     rowShift.visibility = View.GONE
+                    tvTeacherCode.text = teacherCode.ifBlank { "SAD" }
+                    rowTeacherCode.visibility = View.VISIBLE
                 } else {
                     rowStudentId.visibility = View.VISIBLE
                     rowIntake.visibility = View.VISIBLE
                     rowSection.visibility = View.VISIBLE
                     rowShift.visibility = View.VISIBLE
+                    rowTeacherCode.visibility = View.GONE
                 }
             }
     }

@@ -198,6 +198,7 @@ class TicketDetailFragment : Fragment() {
                     "Status updated to ${HelpStatus.label(status)}",
                     Toast.LENGTH_SHORT
                 ).show()
+                notifyStudentOnStatus(status)
             }
             .addOnFailureListener { e ->
                 Toast.makeText(
@@ -285,10 +286,36 @@ class TicketDetailFragment : Fragment() {
             .add(message)
             .addOnSuccessListener {
                 etMessage.text?.clear()
+                notifyHelpMessage(text)
             }
             .addOnFailureListener { e ->
                 Toast.makeText(requireContext(), "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
             }
+    }
+
+    private fun notifyStudentOnStatus(status: String) {
+        val t = ticket ?: return
+        if (t.studentUid.isBlank() || t.studentUid == currentUid) return
+        val label = HelpStatus.label(status).lowercase()
+        NotificationCenter.notifyUser(
+            t.studentUid,
+            AppNotification.TYPE_HELP,
+            "Help request $label",
+            "Your request \"${t.topic}\" was $label.",
+            t.id
+        )
+    }
+
+    private fun notifyHelpMessage(text: String) {
+        val t = ticket ?: return
+        val recipient = if (currentUid == t.studentUid) t.teacherUid else t.studentUid
+        NotificationCenter.notifyUser(
+            recipient,
+            AppNotification.TYPE_HELP,
+            "New message",
+            text,
+            t.id
+        )
     }
 
     override fun onDestroyView() {

@@ -30,10 +30,13 @@ class RegisterActivity : AppCompatActivity() {
     private lateinit var etIntake: EditText
     private lateinit var etSection: MaterialAutoCompleteTextView
     private lateinit var etShift: EditText
+    private lateinit var etTeacherCode: EditText
 
     private lateinit var rgRole: RadioGroup
+    private lateinit var studentFields: LinearLayout
     private lateinit var coursesSection: LinearLayout
     private lateinit var coursesContainer: LinearLayout
+    private lateinit var teacherCodeSection: LinearLayout
 
     private lateinit var btnRegister: Button
     private lateinit var tvLogin: TextView
@@ -54,6 +57,7 @@ class RegisterActivity : AppCompatActivity() {
         etIntake = findViewById(R.id.etIntake)
         etSection = findViewById(R.id.etSection)
         etShift = findViewById(R.id.etShift)
+        etTeacherCode = findViewById(R.id.etTeacherCode)
 
         // Section dropdown (1-10)
         val sections = (1..10).map { it.toString() }
@@ -62,8 +66,10 @@ class RegisterActivity : AppCompatActivity() {
         )
 
         rgRole = findViewById(R.id.rgRole)
+        studentFields = findViewById(R.id.studentFields)
         coursesSection = findViewById(R.id.coursesSection)
         coursesContainer = findViewById(R.id.coursesContainer)
+        teacherCodeSection = findViewById(R.id.teacherCodeSection)
 
         btnRegister = findViewById(R.id.btnRegister)
         tvLogin = findViewById(R.id.tvLogin)
@@ -73,7 +79,10 @@ class RegisterActivity : AppCompatActivity() {
 
         rgRole.setOnCheckedChangeListener { _, checkedId ->
             val isStudent = checkedId == R.id.rbStudent
+            val isTeacher = checkedId == R.id.rbTeacher
+            studentFields.visibility = if (isTeacher) View.GONE else View.VISIBLE
             coursesSection.visibility = if (isStudent) View.VISIBLE else View.GONE
+            teacherCodeSection.visibility = if (isTeacher) View.VISIBLE else View.GONE
         }
 
         btnRegister.setOnClickListener {
@@ -124,6 +133,12 @@ class RegisterActivity : AppCompatActivity() {
             R.id.rbTA -> "TA"
             else -> "Student"
         }
+
+        val teacherCode = if (role == "Teacher") {
+            etTeacherCode.text.toString().trim().uppercase().ifBlank {
+                if (email == "sadia77aktar@gmail.com") "SAD" else ""
+            }
+        } else ""
 
         // -----------------------------
         // Validate Full Name
@@ -187,33 +202,27 @@ class RegisterActivity : AppCompatActivity() {
         }
 
         // -----------------------------
-        // Validate Intake
+        // Validate Intake / Section / Shift (not required for teachers)
         // -----------------------------
 
-        if (intake.isEmpty()) {
-            etIntake.error = "Enter your intake"
-            etIntake.requestFocus()
-            return
-        }
+        if (role != "Teacher") {
+            if (intake.isEmpty()) {
+                etIntake.error = "Enter your intake"
+                etIntake.requestFocus()
+                return
+            }
 
-        // -----------------------------
-        // Validate Section
-        // -----------------------------
+            if (section.isEmpty()) {
+                etSection.error = "Enter your section"
+                etSection.requestFocus()
+                return
+            }
 
-        if (section.isEmpty()) {
-            etSection.error = "Enter your section"
-            etSection.requestFocus()
-            return
-        }
-
-        // -----------------------------
-        // Validate Shift
-        // -----------------------------
-
-        if (shift.isEmpty()) {
-            etShift.error = "Enter your shift"
-            etShift.requestFocus()
-            return
+            if (shift.isEmpty()) {
+                etShift.error = "Enter your shift"
+                etShift.requestFocus()
+                return
+            }
         }
 
         // -----------------------------
@@ -299,6 +308,7 @@ class RegisterActivity : AppCompatActivity() {
                                     .putString("section", section)
                                     .putString("shift", shift)
                                     .putString("role", role)
+                                    .putString("teacherCode", teacherCode)
                                     .putStringSet("courses", selectedCourses.toSet())
                                     .apply()
 
