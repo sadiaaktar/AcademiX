@@ -1,5 +1,8 @@
 package com.example.academix
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
@@ -7,8 +10,11 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -16,11 +22,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class ChatFragment : Fragment() {
 
@@ -33,6 +43,9 @@ class ChatFragment : Fragment() {
     private lateinit var etMessage: TextInputEditText
     private lateinit var btnSend: MaterialButton
     private lateinit var btnAttachImage: MaterialButton
+    private lateinit var imagePreviewBar: LinearLayout
+    private lateinit var ivImagePreview: ImageView
+    private lateinit var btnCancelImage: MaterialButton
 
     private var conversationId: String = ""
     private var isSectionChat: Boolean = false
@@ -107,6 +120,9 @@ class ChatFragment : Fragment() {
         etMessage = view.findViewById(R.id.etMessage)
         btnSend = view.findViewById(R.id.btnSend)
         btnAttachImage = view.findViewById(R.id.btnAttachImage)
+        imagePreviewBar = view.findViewById(R.id.imagePreviewBar)
+        ivImagePreview = view.findViewById(R.id.ivImagePreview)
+        btnCancelImage = view.findViewById(R.id.btnCancelImage)
 
         tvTitle.text = arguments?.getString(ARG_TITLE) ?: "Chat"
 
@@ -116,6 +132,7 @@ class ChatFragment : Fragment() {
 
         btnSend.setOnClickListener { sendMessage() }
         btnAttachImage.setOnClickListener { pickImageLauncher.launch("image/*") }
+        btnCancelImage.setOnClickListener { clearPendingImage() }
 
         loadCurrentUser()
 
@@ -140,7 +157,13 @@ class ChatFragment : Fragment() {
             return
         }
         pendingImage = encoded
-        Toast.makeText(requireContext(), "Image attached, tap Send", Toast.LENGTH_SHORT).show()
+        AttachmentHelper.decodeBase64(encoded)?.let { ivImagePreview.setImageBitmap(it) }
+        imagePreviewBar.visibility = View.VISIBLE
+    }
+
+    private fun clearPendingImage() {
+        pendingImage = null
+        imagePreviewBar.visibility = View.GONE
     }
 
     private fun setupMessagesListener() {
@@ -153,7 +176,40 @@ class ChatFragment : Fragment() {
                     doc.data?.let { ChatMessage.fromDocument(doc.id, it) }
                 }.sortedBy { it.sentAtMillis }
 
+                markIncomingDelivered(messages)
                 renderMessages(messages)
+            }
+    }
+
+    private fun markIncomingDelivered(messages: List<ChatMessage>) {
+        for (message in messages) {
+            if (message.senderUid != currentUid && message.status == ChatMessage.STATUS_SENT) {
+                db.collection("conversations").document(conversationId)
+                    .collection("messages").document(message.id)
+                    .update("status", ChatMessage.STATUS_DELIVERED)
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        markIncomingAsRead()
+    }
+
+    private fun markIncomingAsRead() {
+        if (conversationId.isBlank()) return
+        db.collection("conversations").document(conversationId)
+            .collection("messages")
+            .get()
+            .addOnSuccessListener { snapshot ->
+                for (doc in snapshot.documents) {
+                    val data = doc.data ?: continue
+                    val senderUid = data["senderUid"] as? String ?: continue
+                    val status = data["status"] as? String ?: ""
+                    if (senderUid != currentUid && status != ChatMessage.STATUS_READ) {
+                        doc.reference.update("status", ChatMessage.STATUS_READ)
+                    }
+                }
             }
     }
 
@@ -166,6 +222,9 @@ class ChatFragment : Fragment() {
             val tvSenderName = item.findViewById<TextView>(R.id.tvSenderName)
             val tvMessageText = item.findViewById<TextView>(R.id.tvMessageText)
             val ivImage = item.findViewById<ImageView>(R.id.ivImage)
+            val metaRow = item.findViewById<LinearLayout>(R.id.metaRow)
+            val tvTime = item.findViewById<TextView>(R.id.tvTime)
+            val tvTick = item.findViewById<TextView>(R.id.tvTick)
 
             val isSelf = message.senderUid == currentUid
             val gravity = if (isSelf) Gravity.END else Gravity.START
@@ -177,9 +236,11 @@ class ChatFragment : Fragment() {
             val nameLp = tvSenderName.layoutParams as LinearLayout.LayoutParams
             val textLp = tvMessageText.layoutParams as LinearLayout.LayoutParams
             val imageLp = ivImage.layoutParams as LinearLayout.LayoutParams
+            val metaLp = metaRow.layoutParams as LinearLayout.LayoutParams
             nameLp.gravity = gravity
             textLp.gravity = gravity
             imageLp.gravity = gravity
+            metaLp.gravity = gravity
 
             if (message.imageBase64.isNotBlank()) {
                 val bitmap = AttachmentHelper.decodeBase64(message.imageBase64)
@@ -215,6 +276,44 @@ class ChatFragment : Fragment() {
                 tvMessageText.setTextColor(
                     ContextCompat.getColor(requireContext(), R.color.text_primary)
                 )
+            }
+
+            // Time + tick (WhatsApp-style)
+            tvTime.text = formatTime(message.sentAtMillis)
+
+            if (isSelf) {
+                tvTick.visibility = View.VISIBLE
+                when (message.status) {
+                    ChatMessage.STATUS_READ -> {
+                        tvTick.text = "✓✓"
+                        tvTick.setTextColor(
+                            ContextCompat.getColor(requireContext(), R.color.accent_assignment)
+                        )
+                    }
+                    ChatMessage.STATUS_DELIVERED -> {
+                        tvTick.text = "✓✓"
+                        tvTick.setTextColor(
+                            ContextCompat.getColor(requireContext(), R.color.text_muted)
+                        )
+                    }
+                    else -> {
+                        tvTick.text = "✓"
+                        tvTick.setTextColor(
+                            ContextCompat.getColor(requireContext(), R.color.text_muted)
+                        )
+                    }
+                }
+            } else {
+                tvTick.visibility = View.GONE
+            }
+
+            tvMessageText.setOnLongClickListener {
+                showMessageOptions(message, tvMessageText)
+                true
+            }
+            ivImage.setOnLongClickListener {
+                showMessageOptions(message, ivImage)
+                true
             }
 
             messagesContainer.addView(item)
@@ -260,7 +359,8 @@ class ChatFragment : Fragment() {
             "senderName" to currentName.ifBlank { "Student" },
             "text" to text,
             "imageBase64" to imageBase64,
-            "sentAtMillis" to now
+            "sentAtMillis" to now,
+            "status" to ChatMessage.STATUS_SENT
         )
 
         db.collection("conversations").document(conversationId)
@@ -271,7 +371,7 @@ class ChatFragment : Fragment() {
                     .add(messageData)
                     .addOnSuccessListener {
                         etMessage.text?.clear()
-                        pendingImage = null
+                        clearPendingImage()
                     }
                     .addOnFailureListener { e ->
                         Toast.makeText(
@@ -284,6 +384,89 @@ class ChatFragment : Fragment() {
             .addOnFailureListener { e ->
                 Toast.makeText(requireContext(), "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
             }
+    }
+
+    private fun showMessageOptions(message: ChatMessage, anchor: View) {
+        val isSelf = message.senderUid == currentUid
+        val popup = PopupMenu(requireContext(), anchor)
+
+        if (message.text.isNotBlank()) popup.menu.add("Copy")
+        if (isSelf && message.text.isNotBlank()) popup.menu.add("Edit")
+        if (isSelf) popup.menu.add("Delete")
+
+        popup.setOnMenuItemClickListener { item ->
+            when (item.title.toString()) {
+                "Copy" -> copyMessage(message.text)
+                "Edit" -> showEditDialog(message)
+                "Delete" -> showDeleteConfirm(message)
+            }
+            true
+        }
+        popup.show()
+    }
+
+    private fun copyMessage(text: String) {
+        val clipboard = requireContext()
+            .getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Message", text))
+        Toast.makeText(requireContext(), "Copied", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showEditDialog(message: ChatMessage) {
+        val container = FrameLayout(requireContext())
+        val padding = (20 * resources.displayMetrics.density).toInt()
+        container.setPadding(padding, padding / 2, padding, 0)
+
+        val input = EditText(requireContext()).apply {
+            setText(message.text)
+            setSelection(message.text.length)
+        }
+        container.addView(input)
+
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Edit message")
+            .setView(container)
+            .setPositiveButton("Save") { _, _ ->
+                val newText = input.text.toString().trim()
+                if (newText.isEmpty() || newText == message.text) return@setPositiveButton
+                db.collection("conversations").document(conversationId)
+                    .collection("messages").document(message.id)
+                    .update("text", newText)
+                    .addOnFailureListener { e ->
+                        Toast.makeText(
+                            requireContext(),
+                            "Failed: ${e.message}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showDeleteConfirm(message: ChatMessage) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Delete message?")
+            .setMessage("This message will be permanently deleted.")
+            .setPositiveButton("Delete") { _, _ ->
+                db.collection("conversations").document(conversationId)
+                    .collection("messages").document(message.id)
+                    .delete()
+                    .addOnFailureListener { e ->
+                        Toast.makeText(
+                            requireContext(),
+                            "Failed: ${e.message}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun formatTime(millis: Long): String {
+        if (millis <= 0L) return ""
+        return SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(millis))
     }
 
     override fun onDestroyView() {

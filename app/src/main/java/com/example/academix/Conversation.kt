@@ -54,9 +54,14 @@ data class ChatMessage(
     val senderName: String = "",
     val text: String = "",
     val imageBase64: String = "",
-    val sentAtMillis: Long = 0L
+    val sentAtMillis: Long = 0L,
+    val status: String = STATUS_SENT
 ) {
     companion object {
+        const val STATUS_SENT = "sent"
+        const val STATUS_DELIVERED = "delivered"
+        const val STATUS_READ = "read"
+
         fun fromDocument(id: String, data: Map<String, Any?>): ChatMessage =
             ChatMessage(
                 id = id,
@@ -64,7 +69,8 @@ data class ChatMessage(
                 senderName = data["senderName"] as? String ?: "",
                 text = data["text"] as? String ?: "",
                 imageBase64 = data["imageBase64"] as? String ?: "",
-                sentAtMillis = data["sentAtMillis"] as? Long ?: 0L
+                sentAtMillis = data["sentAtMillis"] as? Long ?: 0L,
+                status = data["status"] as? String ?: STATUS_SENT
             )
     }
 }
