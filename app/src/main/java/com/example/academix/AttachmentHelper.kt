@@ -11,6 +11,7 @@ import android.util.Base64
 import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.core.content.FileProvider
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
@@ -90,5 +91,34 @@ object AttachmentHelper {
         name.endsWith(".doc", true) -> "application/msword"
         name.endsWith(".docx", true) -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         else -> "*/*"
+    }
+
+    fun encodeImageBase64(context: Context, uri: Uri): String? {
+        return try {
+            val inputStream = context.contentResolver.openInputStream(uri) ?: return null
+            val bitmap = BitmapFactory.decodeStream(inputStream) ?: return null
+            val scaled = scaleBitmap(bitmap, 1024)
+            val baos = ByteArrayOutputStream()
+            var quality = 75
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+            while (baos.size() > 650 * 1024 && quality > 30) {
+                baos.reset()
+                quality -= 10
+                scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+            }
+            Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun scaleBitmap(bitmap: Bitmap, maxSize: Int): Bitmap {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width <= maxSize && height <= maxSize) return bitmap
+        val scale = maxSize.toFloat() / maxOf(width, height)
+        val newWidth = (width * scale).toInt()
+        val newHeight = (height * scale).toInt()
+        return Bitmap.createScaledBitmap(bitmap, newWidth, newHeight, true)
     }
 }

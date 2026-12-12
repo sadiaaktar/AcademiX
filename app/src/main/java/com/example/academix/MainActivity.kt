@@ -138,6 +138,46 @@ class MainActivity : AppCompatActivity() {
             .commit()
     }
 
+    fun showMessages() {
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.fragmentContainer, MessagesFragment())
+            .addToBackStack(null)
+            .commit()
+    }
+
+    fun showNewConversation() {
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.fragmentContainer, NewConversationFragment())
+            .addToBackStack(null)
+            .commit()
+    }
+
+    fun showChat(
+        conversationId: String,
+        title: String,
+        isSectionChat: Boolean,
+        peerUid: String = "",
+        peerName: String = "",
+        sectionId: String = "",
+        sectionTitle: String = ""
+    ) {
+        supportFragmentManager.beginTransaction()
+            .replace(
+                R.id.fragmentContainer,
+                ChatFragment.newInstance(
+                    conversationId,
+                    title,
+                    isSectionChat,
+                    peerUid,
+                    peerName,
+                    sectionId,
+                    sectionTitle
+                )
+            )
+            .addToBackStack(null)
+            .commit()
+    }
+
     private fun replaceFragment(fragment: Fragment) {
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragmentContainer, fragment)
