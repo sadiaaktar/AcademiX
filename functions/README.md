@@ -16,5 +16,9 @@ must not be able to read these token documents. The Admin SDK used by the
 functions reads them with server privileges. Keep any existing Firestore rules
 for notices, assignments, help requests, conversations, and user profiles.
 
+Chat mute settings are stored at `users/{uid}/chatSettings/{conversationId}`.
+Rules must let a user read and write only their own settings documents. The
+chat-message function checks these settings before sending a push notification.
+
 The app requests notification permission on Android 13 and newer. A user who
 denies that permission will not see system notifications.

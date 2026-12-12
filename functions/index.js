@@ -46,6 +46,15 @@ async function sendToUsers(userIds, type, title, body) {
   }
 }
 
+async function excludeMutedUsers(userIds, conversationId) {
+  const ids = [...new Set(userIds.filter(Boolean))];
+  const settings = await Promise.all(ids.map((uid) =>
+    db.collection("users").doc(uid).collection("chatSettings")
+        .doc(conversationId).get()
+  ));
+  return ids.filter((uid, index) => settings[index].get("muted") !== true);
+}
+
 exports.notifyNewNotice = onDocumentCreated("notices/{noticeId}", async (event) => {
   const notice = event.data?.data();
   if (!notice) return;
@@ -101,7 +110,9 @@ exports.notifyChatMessage = onDocumentCreated(
         if (!ids.includes(message.senderUid)) return;
       } else return;
       const body = message.text || (message.imageBase64 ? "Photo" : "New message");
-      await sendToUsers(ids.filter((uid) => uid !== message.senderUid), "chat",
+      const recipients = await excludeMutedUsers(
+          ids.filter((uid) => uid !== message.senderUid), event.params.conversationId);
+      await sendToUsers(recipients, "chat",
           chat.type === "section" ? (chat.sectionTitle || "Section group") :
             (message.senderName || "New message"), String(body));
     });

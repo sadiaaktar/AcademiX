@@ -1,6 +1,7 @@
 package com.example.academix
 
 import android.content.res.ColorStateList
+import android.app.AlertDialog
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -9,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -43,6 +45,9 @@ class ChatFragment : Fragment() {
 
     private var currentUid: String = ""
     private var currentName: String = ""
+    private var currentIntake: String = ""
+    private var currentSection: String = ""
+    private var isMuted: Boolean = false
     private var pendingImage: String? = null
 
     private var messagesListener: ListenerRegistration? = null
@@ -113,6 +118,9 @@ class ChatFragment : Fragment() {
         view.findViewById<TextView>(R.id.tvBack).setOnClickListener {
             parentFragmentManager.popBackStack()
         }
+        view.findViewById<View>(R.id.btnChatSettings).setOnClickListener { anchor ->
+            showChatSettings(anchor)
+        }
 
         btnSend.setOnClickListener { sendMessage() }
         btnAttachImage.setOnClickListener { pickImageLauncher.launch("image/*") }
@@ -129,7 +137,97 @@ class ChatFragment : Fragment() {
         db.collection("users").document(uid).get()
             .addOnSuccessListener { doc ->
                 currentName = doc.getString("fullName") ?: "Student"
+                currentIntake = doc.getString("intake") ?: ""
+                currentSection = doc.getString("section") ?: ""
+                loadMuteSetting()
                 setupMessagesListener()
+            }
+    }
+
+    private fun settingsDocument() = db.collection("users").document(currentUid)
+        .collection("chatSettings").document(conversationId)
+
+    private fun loadMuteSetting() {
+        if (conversationId.isBlank()) return
+        settingsDocument().get().addOnSuccessListener { doc ->
+            isMuted = doc.getBoolean("muted") == true
+        }
+    }
+
+    private fun showChatSettings(anchor: View) {
+        if (currentUid.isBlank() || conversationId.isBlank()) return
+        val popup = PopupMenu(requireContext(), anchor)
+        popup.menu.add(if (isMuted) "Unmute notifications" else "Mute notifications")
+        popup.menu.add(if (isSectionChat) "See group members" else "View profile")
+        popup.setOnMenuItemClickListener { item ->
+            when (item.title.toString()) {
+                "Mute notifications", "Unmute notifications" -> updateMuteSetting(!isMuted)
+                "See group members" -> showGroupMembers()
+                "View profile" -> showPeerProfile()
+            }
+            true
+        }
+        popup.show()
+    }
+
+    private fun updateMuteSetting(muted: Boolean) {
+        settingsDocument().set(mapOf("muted" to muted))
+            .addOnSuccessListener {
+                isMuted = muted
+                if (isAdded) Toast.makeText(
+                    requireContext(),
+                    if (muted) "Chat notifications muted" else "Chat notifications unmuted",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .addOnFailureListener { error ->
+                if (isAdded) Toast.makeText(
+                    requireContext(), "Could not update setting: ${error.message}", Toast.LENGTH_LONG
+                ).show()
+            }
+    }
+
+    private fun showGroupMembers() {
+        if (currentIntake.isBlank() || currentSection.isBlank()) return
+        db.collection("users").whereEqualTo("section", currentSection).get()
+            .addOnSuccessListener { snapshot ->
+                if (!isAdded) return@addOnSuccessListener
+                val names = snapshot.documents.filter { doc ->
+                    doc.getString("role") == "Student" &&
+                        doc.getString("intake") == currentIntake
+                }.map { doc -> doc.getString("fullName") ?: "Student" }
+                    .sortedBy { it.lowercase() }
+                AlertDialog.Builder(requireContext())
+                    .setTitle("Group members (${names.size})")
+                    .setItems(names.toTypedArray(), null)
+                    .setPositiveButton("Close", null)
+                    .show()
+            }
+            .addOnFailureListener { error ->
+                if (isAdded) Toast.makeText(
+                    requireContext(), "Could not load members: ${error.message}", Toast.LENGTH_LONG
+                ).show()
+            }
+    }
+
+    private fun showPeerProfile() {
+        if (peerUid.isBlank()) return
+        db.collection("users").document(peerUid).get()
+            .addOnSuccessListener { doc ->
+                if (!isAdded) return@addOnSuccessListener
+                val name = doc.getString("fullName") ?: peerName.ifBlank { "Student" }
+                val intake = doc.getString("intake").orEmpty()
+                val section = doc.getString("section").orEmpty()
+                AlertDialog.Builder(requireContext())
+                    .setTitle(name)
+                    .setMessage("Intake: $intake\nSection: $section")
+                    .setPositiveButton("Close", null)
+                    .show()
+            }
+            .addOnFailureListener { error ->
+                if (isAdded) Toast.makeText(
+                    requireContext(), "Could not load profile: ${error.message}", Toast.LENGTH_LONG
+                ).show()
             }
     }
 
