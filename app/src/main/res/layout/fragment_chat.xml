@@ -37,6 +37,17 @@
             android:textColor="@color/text_primary"
             android:textSize="20sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnChatSettings"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Chat settings"
+            android:gravity="center"
+            android:text="⋮"
+            android:textColor="@color/text_primary"
+            android:textSize="26sp" />
     </LinearLayout>
 
     <ScrollView

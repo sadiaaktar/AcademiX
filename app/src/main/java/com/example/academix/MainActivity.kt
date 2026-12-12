@@ -1,6 +1,11 @@
 package com.example.academix
 
 import android.os.Bundle
+import android.os.Build
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
@@ -8,6 +13,10 @@ import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.firebase.auth.FirebaseAuth
 
 class MainActivity : AppCompatActivity() {
+
+    private val notificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
 
     private lateinit var auth: FirebaseAuth
     private lateinit var bottomNav: BottomNavigationView
@@ -17,6 +26,12 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         auth = FirebaseAuth.getInstance()
+        NotificationTokens.registerCurrentDevice()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
 
         bottomNav = findViewById(R.id.bottomNav)
 
@@ -32,7 +47,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (savedInstanceState == null) {
-            bottomNav.selectedItemId = R.id.nav_home
+            openNotificationDestination(intent.getStringExtra("notificationType"))
         }
 
         // Device back button: go back to Home instead of exiting the app.
@@ -52,6 +67,28 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openNotificationDestination(intent.getStringExtra("notificationType"))
+    }
+
+    private fun openNotificationDestination(type: String?) {
+        when (type) {
+            "notice" -> bottomNav.selectedItemId = R.id.nav_notice
+            "assignment" -> bottomNav.selectedItemId = R.id.nav_assignment
+            "help_request", "help_message" -> {
+                bottomNav.selectedItemId = R.id.nav_home
+                showHelpRequests()
+            }
+            "chat" -> {
+                bottomNav.selectedItemId = R.id.nav_home
+                showMessages()
+            }
+            else -> bottomNav.selectedItemId = R.id.nav_home
+        }
     }
 
     fun selectTab(itemId: Int) {
